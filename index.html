@@ -45,25 +45,48 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const path=(pts,close)=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));if(close)g.closePath()};
 const dot=(p,r)=>{g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill()};
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
-function bone(a,b,r){const p=mix(a,b,.08),q=mix(a,b,.9);g.lineWidth=r;path([p,q]);g.stroke();dot(p,r*.85);dot(q,r*.7)}
+function bone(a,b,r){const L=dist(a,b)*.9,c=mix(a,b,.5),gr=g.createLinearGradient(0,-r*.7,0,r*.7);
+  gr.addColorStop(0,'#fffc');gr.addColorStop(.5,'#b9a0e066');gr.addColorStop(1,'#fffc');
+  g.save();g.translate(c.x,c.y);g.rotate(Math.atan2(b.y-a.y,b.x-a.x));g.fillStyle=gr;const h=L/2,w=r*.75;
+  g.beginPath();g.moveTo(-h,-w);g.quadraticCurveTo(0,-w*.2,h,-w*.85);g.quadraticCurveTo(h+w*.7,0,h,w*.85);g.quadraticCurveTo(0,w*.2,-h,w);g.quadraticCurveTo(-h-w*.7,0,-h,-w);g.fill();g.restore()}
 function hand(h){const s=dist(h[0],h[9]);g.fillStyle=g.strokeStyle='#f1e6ffdd';g.lineCap='round';
   for(const f of [[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]){
     bone(mix(h[0],h[f[0]],.3),h[f[0]],s*.08);
     for(let i=0;i<3;i++)bone(h[f[i]],h[f[i+1]],s*(.1-i*.018))}
   for(let i=0;i<8;i++)dot(mix(h[0],h[[1,5,9,17][i%4]],i<4?.12:.25),s*.07);
   bone(h[0],mix(h[9],h[0],1.5),s*.17)}
-function skull(f){const P=i=>f[i], L=a=>a.map(P), W=dist(P(234),P(454));
-  g.fillStyle='#e9dcff99';g.strokeStyle='#fff';g.lineWidth=W*.015;
-  // cráneo y mandíbula
-  path(L([10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]),true);g.fill();g.stroke();
-  g.fillStyle='#160a22ee';
-  for(const e of [[70,63,105,66,107,193,120,119,118,117,111,35],[300,293,334,296,336,417,349,348,347,346,340,265]]){path(L(e),true);g.fill();g.stroke()}
-  path(L([6,129,2,358]),true);g.fill();g.stroke();
-  // boca y dientes, se abren contigo
-  path(L([57,185,40,39,37,0,267,269,270,409,287,375,321,405,314,17,84,181,91,146]),true);g.fill();
-  g.strokeStyle='#fff';g.lineWidth=W*.042;g.lineCap='butt';
-  for(const [row,dir] of [[[185,40,39,37,0,267,269,270,409],1],[[146,91,181,84,17,314,405,321,375],-1]])
-    for(let i=0;i<row.length;i++){const p=P(row[i]);for(const k of [-.25,.25]){const x=p.x+k*W*.055;path([{x,y:p.y},{x,y:p.y+dir*W*.065}]);g.stroke()}}}
+// Cráneo anatómico dibujado una vez y ajustado a ojos y boca
+function tex(fn){const t=document.createElement('canvas');t.width=600;t.height=800;fn(t.getContext('2d'));return t}
+function shape(x,d,fill,blur=2,line=0){const p=new Path2D(d);x.save();x.filter=`blur(${blur}px)`;x.fillStyle=fill;x.fill(p);if(line){x.strokeStyle='rgba(240,230,255,.75)';x.lineWidth=line;x.stroke(p)}x.restore()}
+const sym=(x,fn)=>{fn();x.save();x.translate(600,0);x.scale(-1,1);fn();x.restore()};
+function teeth(x,y,dir){for(let i=-6;i<6;i++){const k=Math.abs(i+.5),w=k<2?23:19,h=(k<3?48:38),cx=300+(i+.5)*19,cy=y-dir*k*k*.4;
+  const gr=x.createLinearGradient(0,cy-dir*h,0,cy);gr.addColorStop(0,'rgba(220,200,255,.15)');gr.addColorStop(.5,'rgba(235,225,255,.8)');gr.addColorStop(1,'#fff');
+  x.fillStyle=gr;x.beginPath();x.roundRect(cx-w/2+1,Math.min(cy,cy-dir*h),w-3,h,7);x.fill()}}
+const head=tex(x=>{
+  const gr=x.createRadialGradient(300,260,40,300,290,270);gr.addColorStop(0,'rgba(170,140,220,.35)');gr.addColorStop(.7,'rgba(190,165,235,.5)');gr.addColorStop(1,'rgba(240,230,255,.85)');
+  shape(x,'M300 45C450 45 525 150 522 285C520 345 505 372 478 392C492 425 470 455 435 462C410 468 402 495 398 530C370 552 230 552 202 530C198 495 190 468 165 462C130 455 108 425 122 392C95 372 80 345 78 285C75 150 150 45 300 45Z',gr,2,5);
+  sym(x,()=>{
+    shape(x,'M143 330C145 292 190 287 235 300C272 312 281 335 272 368C262 408 225 418 188 408C152 398 141 368 143 330Z','rgba(12,4,28,.88)',5,9);
+    shape(x,'M100 300C125 240 175 225 270 275L265 292C190 260 140 268 100 300Z','rgba(245,240,255,.45)',6);
+    shape(x,'M140 415C170 440 215 430 245 455C215 455 195 478 175 462C150 458 130 440 140 415Z','rgba(255,250,255,.5)',7);
+    shape(x,'M110 270C150 300 120 370 140 395L118 385C95 350 95 300 110 270Z','rgba(15,5,30,.5)',9);
+    shape(x,'M205 480C230 500 232 525 215 535L200 525Z','rgba(15,5,30,.55)',7)});
+  shape(x,'M300 390C312 398 342 455 338 472C330 490 312 478 300 486C288 478 270 490 262 472C258 455 288 398 300 390Z','rgba(12,4,28,.85)',3,5);
+  x.fillStyle='rgba(240,230,255,.6)';x.fillRect(297,420,6,66);
+  x.strokeStyle='rgba(240,230,255,.3)';x.lineWidth=2;x.beginPath();x.moveTo(105,210);x.bezierCurveTo(170,150,200,185,235,150);x.bezierCurveTo(280,185,330,135,370,165);x.bezierCurveTo(420,145,440,200,495,210);x.stroke();
+  teeth(x,562,1)});
+const jaw=tex(x=>{
+  sym(x,()=>shape(x,'M128 400C145 400 160 420 165 455L185 545C200 585 245 590 300 588L300 668C250 672 205 660 185 635C160 615 145 590 140 555Z','rgba(200,180,240,.55)',3,5));
+  teeth(x,564,-1);
+  sym(x,()=>shape(x,'M232 628a9 9 0 1 0 1 0Z','rgba(15,5,30,.7)',2));});
+function skull(f){
+  const e=[mix(f[33],f[133],.5),mix(f[362],f[263],.5)].sort((a,b)=>a.x-b.x);
+  const mid=mix(e[0],e[1],.5), m=f[13];
+  const ax=(e[1].x-e[0].x)/180, ay=(e[1].y-e[0].y)/180, bx=(m.x-mid.x)/210, by=(m.y-mid.y)/210;
+  const open=dist(f[13],f[14])/dist(e[0],e[1])*180;
+  g.save();g.shadowBlur=18;
+  g.setTransform(ax,ay,bx,by,mid.x-ax*300-bx*350,mid.y-ay*300-by*350);
+  g.drawImage(head,0,0);g.drawImage(jaw,0,open);g.restore()}
 
 function draw(){
   const W=c.width,H=c.height;
