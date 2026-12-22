@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ventana de rayos X</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#000000">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#eee;font:14px system-ui,sans-serif}
+canvas{width:100%;height:100%;object-fit:contain;touch-action:none}
+nav{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:#161418ee;padding:6px;border-radius:10px;max-width:95vw;overflow-x:auto;white-space:nowrap}
+button{background:none;border:0;color:#bbb;padding:8px 12px;border-radius:6px;font:inherit;cursor:pointer}
+button.on{background:#eee;color:#000}
+#msg{position:fixed;top:12px;left:12px;right:12px;text-align:center;text-shadow:0 1px 4px #000}
+</style></head><body>
+<canvas id="c" width="1280" height="720"></canvas>
+<div id="msg">Cargando… permite el acceso a la cámara.</div>
+<nav id="bar"></nav>
+<script type="module">
+const $=s=>document.querySelector(s), c=$('#c'), g=c.getContext('2d'), v=document.createElement('video');
+const off=document.createElement('canvas'), o=off.getContext('2d');
+let mode='Rayos X', wins=[], hands=[], faces=[], drag={}, rec;
+const filters={'Rayos X':'grayscale(1) brightness(.55) sepia(.5) hue-rotate(230deg)','Negativo':'invert(1) grayscale(1)','Térmico':'grayscale(1) sepia(1) saturate(6) hue-rotate(-50deg) contrast(1.4)','Neón':'saturate(4) hue-rotate(120deg) contrast(1.6)'};
+function btn(t,fn){const b=document.createElement('button');b.textContent=t;b.onclick=()=>fn(b);$('#bar').append(b);return b}
+for(const m in filters){const b=btn(m,b=>{mode=m;document.querySelectorAll('.m').forEach(x=>x.classList.remove('on'));b.classList.add('on')});b.className='m'+(m==mode?' on':'')}
+btn('Borrar',()=>wins=[]);
+btn('● Grabar',b=>{
+  if(rec){rec.stop();rec=null;b.textContent='● Grabar';return}
+  const parts=[];rec=new MediaRecorder(c.captureStream(30));
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{const a=document.createElement('a');const type=parts[0].type;a.href=URL.createObjectURL(new Blob(parts,{type}));a.download='rayos-x.'+(type.includes('mp4')?'mp4':'webm');a.click()};
+  rec.start();b.textContent='■ Parar'});
+
+// Ventanas: crear o mover, con pellizco o ratón
+function down(id,p){const w=wins.findLast(w=>p.x>w.x&&p.x<w.x+w.w&&p.y>w.y&&p.y<w.y+w.h);
+  if(w) drag[id]={w,dx:p.x-w.x,dy:p.y-w.y};
+  else{const n={x:p.x,y:p.y,w:1,h:1};wins.push(n);if(wins.length>3)wins.shift();drag[id]={w:n,s:p}}}
+function move(id,p){const d=drag[id];if(!d)return;
+  if(d.s)Object.assign(d.w,{x:Math.min(p.x,d.s.x),y:Math.min(p.y,d.s.y),w:Math.abs(p.x-d.s.x),h:Math.abs(p.y-d.s.y)});
+  else{d.w.x=p.x-d.dx;d.w.y=p.y-d.dy}}
+function up(id){const d=drag[id];if(d&&(d.w.w<60||d.w.h<60))wins=wins.filter(w=>w!==d.w);delete drag[id]}
+const pos=e=>{const r=c.getBoundingClientRect(),s=Math.min(r.width/c.width,r.height/c.height);return{x:(e.clientX-r.left-(r.width-c.width*s)/2)/s,y:(e.clientY-r.top-(r.height-c.height*s)/2)/s}};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);down('m',pos(e))};
+c.onpointermove=e=>move('m',pos(e));c.onpointerup=c.onpointercancel=()=>up('m');
+
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const path=(pts,close)=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));if(close)g.closePath()};
+const dot=(p,r)=>{g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill()};
+const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+function bone(a,b,r){const p=mix(a,b,.08),q=mix(a,b,.9);g.lineWidth=r;path([p,q]);g.stroke();dot(p,r*.85);dot(q,r*.7)}
+function hand(h){const s=dist(h[0],h[9]);g.fillStyle=g.strokeStyle='#f1e6ffdd';g.lineCap='round';
+  for(const f of [[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]){
+    bone(mix(h[0],h[f[0]],.3),h[f[0]],s*.08);
+    for(let i=0;i<3;i++)bone(h[f[i]],h[f[i+1]],s*(.1-i*.018))}
+  for(let i=0;i<8;i++)dot(mix(h[0],h[[1,5,9,17][i%4]],i<4?.12:.25),s*.07);
+  bone(h[0],mix(h[9],h[0],1.5),s*.17)}
+function skull(f){const P=i=>f[i], L=a=>a.map(P), W=dist(P(234),P(454));
+  g.fillStyle='#e9dcff99';g.strokeStyle='#fff';g.lineWidth=W*.015;
+  // cráneo y mandíbula
+  path(L([10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]),true);g.fill();g.stroke();
+  g.fillStyle='#160a22ee';
+  for(const e of [[70,63,105,66,107,193,120,119,118,117,111,35],[300,293,334,296,336,417,349,348,347,346,340,265]]){path(L(e),true);g.fill();g.stroke()}
+  path(L([6,129,2,358]),true);g.fill();g.stroke();
+  // boca y dientes, se abren contigo
+  path(L([57,185,40,39,37,0,267,269,270,409,287,375,321,405,314,17,84,181,91,146]),true);g.fill();
+  g.strokeStyle='#fff';g.lineWidth=W*.042;g.lineCap='butt';
+  for(const [row,dir] of [[[185,40,39,37,0,267,269,270,409],1],[[146,91,181,84,17,314,405,321,375],-1]])
+    for(let i=0;i<row.length;i++){const p=P(row[i]);for(const k of [-.25,.25]){const x=p.x+k*W*.055;path([{x,y:p.y},{x,y:p.y+dir*W*.065}]);g.stroke()}}}
+
+function draw(){
+  const W=c.width,H=c.height;
+  o.save();o.translate(W,0);o.scale(-1,1);o.drawImage(v,0,0,W,H);o.restore();
+  g.drawImage(off,0,0);
+  for(const w of wins){g.save();g.beginPath();g.rect(w.x,w.y,w.w,w.h);g.clip();
+    g.filter=filters[mode];g.drawImage(off,0,0);g.filter='none';
+    if(mode=='Rayos X'){g.shadowColor='#c9a4ff';g.shadowBlur=14;faces.forEach(skull);hands.forEach(hand)}
+    g.restore();
+    g.strokeStyle='#fff6';g.lineWidth=1;g.strokeRect(w.x,w.y,w.w,w.h);
+    g.strokeStyle='#fff';g.lineWidth=3;
+    for(const [x,y,a,b] of [[w.x,w.y,1,1],[w.x+w.w,w.y,-1,1],[w.x,w.y+w.h,1,-1],[w.x+w.w,w.y+w.h,-1,-1]]){path([{x:x+a*18,y},{x,y},{x,y:y+b*18}]);g.stroke()}}
+}
+
+try{
+  v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}}});
+  v.muted=true;v.playsInline=true;await v.play();
+  c.width=off.width=v.videoWidth;c.height=off.height=v.videoHeight;
+  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver,HandLandmarker,FaceLandmarker}=await import(base+'/vision_bundle.mjs');
+  const fs=await FilesetResolver.forVisionTasks(base+'/wasm');
+  const m=n=>({baseOptions:{modelAssetPath:`https://storage.googleapis.com/mediapipe-models/${n}/${n}/float16/1/${n}.task`,delegate:'GPU'},runningMode:'VIDEO'});
+  const hl=await HandLandmarker.createFromOptions(fs,{...m('hand_landmarker'),numHands:2});
+  const fl=await FaceLandmarker.createFromOptions(fs,{...m('face_landmarker'),numFaces:1});
+  $('#msg').textContent='Junta pulgar e índice y arrastra para abrir una ventana. También puedes usar el dedo o el ratón.';
+  const px=l=>l.map(p=>({x:(1-p.x)*c.width,y:p.y*c.height})), pinch={};
+  let last=-1;
+  (function loop(){
+    if(v.currentTime!==last){last=v.currentTime;const t=performance.now();
+      hands=hl.detectForVideo(v,t).landmarks.map(px);
+      faces=fl.detectForVideo(v,t).faceLandmarks.map(px);
+      for(let i=0;i<2;i++){const h=hands[i];
+        const on=h&&dist(h[4],h[8])<dist(h[0],h[9])*(pinch[i]?.45:.25);
+        if(on){const p=mix(h[4],h[8],.5);pinch[i]?move(i,p):down(i,p)}else if(pinch[i])up(i);
+        pinch[i]=on}}
+    draw();requestAnimationFrame(loop)})();
+}catch(e){$('#msg').textContent='No se pudo iniciar: '+e.message+'. Abre el archivo en Chrome, con internet y permiso de cámara.'}
+</script></body></html>
