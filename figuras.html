@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Figuras con las manos</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#fff;font:14px system-ui}canvas{width:100%;height:100%;object-fit:contain}
+#msg{position:fixed;left:12px;right:12px;bottom:14px;text-align:center;text-shadow:0 1px 4px #000}</style></head><body>
+<canvas id="c"></canvas><div id="msg">Cargando… permite la cámara.</div>
+<script type="module">
+const c=document.getElementById('c'),g=c.getContext('2d'),v=document.createElement('video'),msg=document.getElementById('msg');
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+// figuras: vértices y aristas
+const near=(V,color)=>{let min=9;V.forEach((a,i)=>V.slice(i+1).forEach(b=>min=Math.min(min,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))));
+  const E=[];V.forEach((a,i)=>V.forEach((b,j)=>{if(j>i&&Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<min*1.05)E.push([i,j])}));return{V,E,color}};
+const cube=[];for(const x of[-.7,.7])for(const y of[-.7,.7])for(const z of[-.7,.7])cube.push([x,y,z]);
+const octa=[[1.2,0,0],[-1.2,0,0],[0,1.2,0],[0,-1.2,0],[0,0,1.2],[0,0,-1.2]];
+const tetra=[[.7,.7,.7],[-.7,-.7,.7],[-.7,.7,-.7],[.7,-.7,-.7]];
+const F=1.618,ico=[];for(const a of[-.6,.6])for(const b of[-.6*F,.6*F])ico.push([0,a,b],[a,b,0],[b,0,a]);
+const cyl={V:[],E:[],color:'#dfe4ff'},N=24;
+for(const y of[-.8,.8])for(let i=0;i<N;i++){const t=i/N*6.283;cyl.V.push([Math.cos(t)*.85,y,Math.sin(t)*.85])}
+for(let i=0;i<N;i++){cyl.E.push([i,(i+1)%N],[i+N,(i+1)%N+N]);if(i%3==0)cyl.E.push([i,i+N])}
+// índice = dedos levantados
+const shapes=[cyl,near(ico,'#4de8ff'),near(cube,'#4dff8a'),near(tetra,'#ffe63d'),near(cube,'#ff9a3d'),near(octa,'#ff3df0')];
+let shape=4,want=4,held=0,pos=null,size=90,ax=0,ay=0,trail=[];
+
+const fingers=h=>[[8,6],[12,10],[16,14],[20,18]].filter(([t,p])=>dist(h[t],h[0])>dist(h[p],h[0])*1.15).length+(dist(h[4],h[17])>dist(h[3],h[17])*1.12?1:0);
+
+function frame(hands){
+  const W=c.width,H=c.height;
+  g.save();g.translate(W,0);g.scale(-1,1);g.drawImage(v,0,0,W,H);g.restore();
+  g.fillStyle='#0006';g.fillRect(0,0,W,H);
+  if(!hands.length){trail=[];pos=null;msg.textContent='Muestra una mano a la cámara';return}
+  msg.textContent='Mano derecha: dedos = figura · Mano izquierda: separa pulgar e índice = tamaño';
+  // en pantalla: la mano de la derecha lleva la figura, la otra cambia el tamaño
+  const [main,other]=[...hands].sort((a,b)=>b[9].x-a[9].x);
+  const n=fingers(main);if(n==want)held++;else{want=n;held=0}if(held>5)shape=want;
+  const unit=dist(main[0],main[9]);
+  const target={x:main[9].x,y:main[9].y-unit*2};
+  pos=pos?{x:pos.x+(target.x-pos.x)*.35,y:pos.y+(target.y-pos.y)*.35}:target;
+  const wanted=other?dist(other[4],other[8])/dist(other[0],other[9])*Math.min(W,H)*.2+25:unit*.9;
+  size+=(wanted-size)*.25;
+  ay+=.03+(main[9].x-main[0].x)/unit*.04;ax+=.017;
+  const S=shapes[shape];
+  const P=S.V.map(([x,y,z])=>{
+    [x,z]=[x*Math.cos(ay)-z*Math.sin(ay),x*Math.sin(ay)+z*Math.cos(ay)];
+    [y,z]=[y*Math.cos(ax)-z*Math.sin(ax),y*Math.sin(ax)+z*Math.cos(ax)];
+    const k=4/(4+z);return[pos.x+x*size*k,pos.y+y*size*k]});
+  trail.push({P,S});if(trail.length>10)trail.shift();
+  g.globalCompositeOperation='lighter';g.lineCap='round';
+  trail.forEach((t,i)=>{const last=i==trail.length-1;
+    g.globalAlpha=last?1:(i+1)/trail.length*.25;g.strokeStyle=g.shadowColor=t.S.color;g.shadowBlur=last?22:0;g.lineWidth=last?3.5:1.5;
+    g.beginPath();for(const [a,b] of t.S.E){g.moveTo(...t.P[a]);g.lineTo(...t.P[b])}g.stroke()});
+  g.globalAlpha=1;g.shadowBlur=0;g.globalCompositeOperation='source-over';
+}
+
+try{
+  v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}}});
+  v.muted=true;v.playsInline=true;await v.play();c.width=v.videoWidth;c.height=v.videoHeight;
+  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+  const hl=await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{
+    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+  let last=-1;
+  (function loop(){
+    if(v.currentTime!==last){last=v.currentTime;
+      frame(hl.detectForVideo(v,performance.now()).landmarks.map(h=>h.map(p=>({x:(1-p.x)*c.width,y:p.y*c.height}))))}
+    requestAnimationFrame(loop)})();
+}catch(e){msg.textContent='No se pudo iniciar: '+e.message}
+</script></body></html>
